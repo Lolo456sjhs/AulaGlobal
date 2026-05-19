@@ -1,0 +1,6 @@
+com\aulaglobal\eventos\service\EventoPublisher.class
+com\aulaglobal\eventos\controller\EventoController.class
+com\aulaglobal\eventos\service\RedisConfig.class
+com\aulaglobal\eventos\ServicioEventosApplication.class
+com\aulaglobal\eventos\model\Evento.class
+com\aulaglobal\eventos\service\EventoSubscriber.class

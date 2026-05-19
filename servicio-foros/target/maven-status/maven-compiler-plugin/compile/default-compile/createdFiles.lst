@@ -1,0 +1,8 @@
+com\aulaglobal\foros\controller\ForoController.class
+com\aulaglobal\foros\model\MensajeForo$EstadoMensaje.class
+com\aulaglobal\foros\model\MensajeForo.class
+com\aulaglobal\foros\repository\MensajeForoRepository.class
+com\aulaglobal\foros\service\ForoConsumer.class
+com\aulaglobal\foros\ServicioForosApplication.class
+com\aulaglobal\foros\config\RabbitMQConfig.class
+com\aulaglobal\foros\service\ForoProducer.class

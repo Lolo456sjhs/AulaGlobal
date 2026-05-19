@@ -1,0 +1,130 @@
+version: '3.8'
+
+# ══════════════════════════════════════════════════════════════
+#  AulaGlobal - Docker Compose
+#  Levanta todos los contenedores con: docker-compose up --build
+# ══════════════════════════════════════════════════════════════
+
+services:
+
+  # ── Base de datos PostgreSQL ─────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: aulaglobal-postgres
+    environment:
+      POSTGRES_DB: aulaglobal
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - aulaglobal-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (broker Pub/Sub) ───────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aulaglobal-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - aulaglobal-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Servicio de Cursos ───────────────────────────────────────
+  servicio-cursos:
+    build:
+      context: ./servicio-cursos
+      dockerfile: Dockerfile
+    container_name: aulaglobal-cursos
+    ports:
+      - "8081:8081"
+    environment:
+      # Sobreescribe application.properties con variables de entorno
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/aulaglobal
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aulaglobal-network
+    restart: on-failure
+
+  # ── Servicio de Pizarra ──────────────────────────────────────
+  servicio-pizarra:
+    build:
+      context: ./servicio-pizarra
+      dockerfile: Dockerfile
+    container_name: aulaglobal-pizarra
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/aulaglobal
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aulaglobal-network
+    restart: on-failure
+
+  # ── Servicio de Eventos ──────────────────────────────────────
+  servicio-eventos:
+    build:
+      context: ./servicio-eventos
+      dockerfile: Dockerfile
+    container_name: aulaglobal-eventos
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - aulaglobal-network
+    restart: on-failure
+
+  # ── API Gateway ──────────────────────────────────────────────
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: aulaglobal-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      # Apunta a los nombres de contenedor, no a localhost
+      AULAGLOBAL_CURSOS_URL: http://servicio-cursos:8081
+      AULAGLOBAL_PIZARRA_URL: http://servicio-pizarra:8082
+      AULAGLOBAL_EVENTOS_URL: http://servicio-eventos:8083
+    depends_on:
+      - servicio-cursos
+      - servicio-pizarra
+      - servicio-eventos
+    networks:
+      - aulaglobal-network
+    restart: on-failure
+
+# ── Red interna compartida entre contenedores ────────────────
+networks:
+  aulaglobal-network:
+    driver: bridge
+
+# ── Volumen persistente para PostgreSQL ─────────────────────
+volumes:
+  postgres_data:

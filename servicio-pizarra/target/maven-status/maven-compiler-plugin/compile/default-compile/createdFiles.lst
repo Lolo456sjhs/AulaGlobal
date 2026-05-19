@@ -1,0 +1,7 @@
+com\aulaglobal\pizarra\websocket\TrazoRepository.class
+com\aulaglobal\pizarra\ServicioPizarraApplication.class
+com\aulaglobal\pizarra\websocket\PizarraWebSocketController$PizarraRestController.class
+com\aulaglobal\pizarra\websocket\PizarraWebSocketController.class
+com\aulaglobal\pizarra\websocket\WebSocketConfig.class
+com\aulaglobal\pizarra\model\Trazo$TipoAccion.class
+com\aulaglobal\pizarra\model\Trazo.class

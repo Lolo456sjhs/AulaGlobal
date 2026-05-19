@@ -1,0 +1,6 @@
+com\aulaglobal\gateway\controller\GatewayController.class
+com\aulaglobal\gateway\config\CorsConfig.class
+com\aulaglobal\gateway\config\SecurityConfig.class
+com\aulaglobal\gateway\config\KeycloakJwtConverter.class
+com\aulaglobal\gateway\controller\AuthController.class
+com\aulaglobal\gateway\ApiGatewayApplication.class

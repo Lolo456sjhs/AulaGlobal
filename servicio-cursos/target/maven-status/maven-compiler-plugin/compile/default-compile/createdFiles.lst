@@ -1,0 +1,6 @@
+com\aulaglobal\cursos\model\Curso$EstadoCurso.class
+com\aulaglobal\cursos\service\CursoService.class
+com\aulaglobal\cursos\model\Curso.class
+com\aulaglobal\cursos\controller\CursoController.class
+com\aulaglobal\cursos\repository\CursoRepository.class
+com\aulaglobal\cursos\ServicioCursosApplication.class

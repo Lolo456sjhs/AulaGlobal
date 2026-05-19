@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AulaGlobal - Cliente Web</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; }
+
+        /* ── Login Screen ───────────────────────────────── */
+        #loginScreen {
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh;
+        }
+        .login-card {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 16px; padding: 40px; width: 380px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .login-card h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 4px; }
+        .login-card p  { color: #64748b; font-size: 0.85rem; margin-bottom: 28px; }
+        .keycloak-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: #1a3a5c; color: #60a5fa; padding: 4px 10px;
+            border-radius: 999px; font-size: 0.75rem; margin-bottom: 20px;
+        }
+        .login-card label { font-size: 0.8rem; color: #94a3b8; display: block; margin-bottom: 6px; }
+        .login-card input {
+            width: 100%; padding: 10px 12px; border-radius: 8px;
+            border: 1px solid #475569; background: #0f172a;
+            color: #e2e8f0; font-size: 0.9rem; margin-bottom: 16px;
+        }
+        .btn-login {
+            width: 100%; padding: 12px; border: none; border-radius: 8px;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            color: white; font-size: 0.95rem; font-weight: 600;
+            cursor: pointer; transition: opacity .2s;
+        }
+        .btn-login:hover { opacity: 0.9; }
+        .login-error {
+            background: #450a0a; border: 1px solid #dc2626;
+            border-radius: 6px; padding: 10px; color: #fca5a5;
+            font-size: 0.82rem; margin-top: 12px; display: none;
+        }
+        .login-loading { text-align: center; color: #64748b; font-size: 0.85rem; margin-top: 12px; display: none; }
+
+        /* ── App Screen ─────────────────────────────────── */
+        #appScreen { display: none; }
+
+        header {
+            background: linear-gradient(135deg, #1e40af, #7c3aed);
+            padding: 14px 24px; display: flex; align-items: center; gap: 12px;
+        }
+        header h1 { font-size: 1.3rem; font-weight: 700; }
+        .user-info {
+            margin-left: auto; display: flex; align-items: center; gap: 10px;
+            background: rgba(255,255,255,0.1); padding: 6px 14px;
+            border-radius: 999px; font-size: 0.82rem;
+        }
+        .user-avatar {
+            width: 28px; height: 28px; border-radius: 50%;
+            background: #7c3aed; display: flex; align-items: center;
+            justify-content: center; font-weight: 700; font-size: 0.8rem;
+        }
+        .btn-logout {
+            padding: 4px 12px; border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 6px; background: transparent; color: white;
+            cursor: pointer; font-size: 0.78rem;
+        }
+        .btn-logout:hover { background: rgba(255,255,255,0.1); }
+
+        .token-bar {
+            background: #0f172a; border-bottom: 1px solid #1e293b;
+            padding: 8px 16px; font-size: 0.72rem; color: #475569;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .token-preview {
+            color: #22c55e; font-family: monospace;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            max-width: 500px;
+        }
+
+        .badge {
+            display: inline-block; padding: 2px 8px; border-radius: 999px;
+            font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+        }
+        .badge-http  { background: #0891b2; color: white; }
+        .badge-ws    { background: #16a34a; color: white; }
+        .badge-redis { background: #dc2626; color: white; }
+        .badge-sso   { background: #7c3aed; color: white; }
+
+        .status-bar {
+            display: flex; gap: 8px; padding: 8px 16px;
+            background: #0f172a; border-bottom: 1px solid #334155; flex-wrap: wrap;
+        }
+        .status-item { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
+        .dot.on { background: #22c55e; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+        .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; }
+        .card-header {
+            padding: 12px 16px; background: #0f172a;
+            display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #334155;
+        }
+        .card-header h2 { font-size: 0.95rem; font-weight: 600; flex: 1; }
+        .card-body { padding: 16px; }
+
+        input, select {
+            width: 100%; padding: 8px 10px; border-radius: 6px;
+            border: 1px solid #475569; background: #0f172a;
+            color: #e2e8f0; font-size: 0.85rem; margin-top: 6px;
+        }
+        label { font-size: 0.8rem; color: #94a3b8; display: block; margin-top: 10px; }
+        button {
+            padding: 8px 16px; border: none; border-radius: 6px;
+            cursor: pointer; font-size: 0.83rem; font-weight: 600;
+            transition: opacity .2s; margin-top: 10px; margin-right: 6px;
+        }
+        button:hover { opacity: 0.85; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-success { background: #16a34a; color: white; }
+        .btn-danger  { background: #dc2626; color: white; }
+        .btn-purple  { background: #7c3aed; color: white; }
+
+        .log-box {
+            background: #020617; border: 1px solid #1e293b; border-radius: 6px;
+            padding: 10px; height: 160px; overflow-y: auto;
+            font-family: monospace; font-size: 0.78rem; margin-top: 10px;
+        }
+        .log-entry { padding: 2px 0; border-bottom: 1px solid #0f172a; }
+        .log-entry.http  { color: #38bdf8; }
+        .log-entry.ws    { color: #4ade80; }
+        .log-entry.redis { color: #f87171; }
+        .log-entry.sso   { color: #c084fc; }
+        .log-entry.info  { color: #fbbf24; }
+        .log-entry.error { color: #f87171; }
+
+        canvas {
+            background: white; border-radius: 6px; cursor: crosshair;
+            display: block; margin-top: 10px; width: 100%; height: 200px;
+        }
+        .canvas-controls { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+        .color-btn {
+            width: 24px; height: 24px; border-radius: 50%;
+            border: 2px solid transparent; cursor: pointer; padding: 0; margin: 0;
+        }
+        .color-btn.active { border-color: white; }
+        .response-box {
+            background: #020617; border-radius: 6px; padding: 10px;
+            font-family: monospace; font-size: 0.75rem; color: #86efac;
+            max-height: 120px; overflow-y: auto; margin-top: 8px; white-space: pre-wrap;
+        }
+        .events-feed {
+            background: #020617; border-radius: 6px; padding: 10px;
+            height: 100px; overflow-y: auto; font-size: 0.78rem;
+            font-family: monospace; margin-top: 8px;
+        }
+        .event-item { padding: 3px 0; border-bottom: 1px solid #0f172a; color: #fb923c; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA DE LOGIN SSO
+══════════════════════════════════════════════ -->
+<div id="loginScreen">
+    <div class="login-card">
+        <div class="keycloak-badge">🔐 SSO — Keycloak 26</div>
+        <h1>🎓 AulaGlobal</h1>
+        <p>Inicia sesión para acceder a la plataforma</p>
+
+        <label>Usuario</label>
+        <input id="loginUser" type="text" value="estudiante1" placeholder="usuario" />
+
+        <label>Contraseña</label>
+        <input id="loginPass" type="password" value="password123" placeholder="contraseña" />
+
+        <button class="btn-login" onclick="iniciarSesion()">
+            Iniciar Sesión con Keycloak
+        </button>
+
+        <div class="login-error" id="loginError"></div>
+        <div class="login-loading" id="loginLoading">⏳ Autenticando con Keycloak...</div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA PRINCIPAL (después de login)
+══════════════════════════════════════════════ -->
+<div id="appScreen">
+
+    <header>
+        <div>
+            <h1>🎓 AulaGlobal</h1>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="badge badge-sso">SSO Keycloak</span>
+            <span class="badge badge-http">HTTP/REST</span>
+            <span class="badge badge-ws">WebSocket</span>
+            <span class="badge badge-redis">Redis Pub/Sub</span>
+        </div>
+        <div class="user-info">
+            <div class="user-avatar" id="userAvatar">?</div>
+            <span id="userNameDisplay">...</span>
+            <button class="btn-logout" onclick="cerrarSesion()">Salir</button>
+        </div>
+    </header>
+
+    <!-- Barra con el token JWT activo -->
+    <div class="token-bar">
+        <span>🔑 JWT Token activo:</span>
+        <span class="token-preview" id="tokenPreview">...</span>
+        <span id="tokenExpiry" style="color:#94a3b8; margin-left:auto;"></span>
+    </div>
+
+    <!-- Barra de estado servicios -->
+    <div class="status-bar">
+        <div class="status-item"><div class="dot" id="dotGateway"></div><span>API Gateway :8080</span></div>
+        <div class="status-item"><div class="dot" id="dotCursos"></div><span>Cursos :8081</span></div>
+        <div class="status-item"><div class="dot" id="dotPizarra"></div><span>Pizarra :8082</span></div>
+        <div class="status-item"><div class="dot" id="dotEventos"></div><span>Eventos :8083</span></div>
+        <div class="status-item"><div class="dot" id="dotWS"></div><span>WebSocket</span></div>
+        <button class="btn-primary" onclick="verificarServicios()" style="margin:0;padding:4px 12px;font-size:0.75rem;">↺ Verificar</button>
+    </div>
+
+    <div class="layout">
+
+        <!-- CURSOS -->
+        <div class="card">
+            <div class="card-header">
+                <h2>📚 Servicio de Cursos</h2>
+                <span class="badge badge-http">HTTP/REST</span>
+            </div>
+            <div class="card-body">
+                <div class="grid-2">
+                    <div>
+                        <label>Título</label>
+                        <input id="cursoTitulo" value="Sistemas Distribuidos" />
+                        <label>Instructor</label>
+                        <input id="cursoInstructor" value="Dr. López" />
+                    </div>
+                    <div>
+                        <label>Zona horaria</label>
+                        <select id="cursoZona">
+                            <option>America/Mexico_City</option>
+                            <option>America/New_York</option>
+                            <option>Europe/Madrid</option>
+                        </select>
+                        <label>Descripción</label>
+                        <input id="cursoDesc" value="Arquitecturas distribuidas" />
+                    </div>
+                </div>
+                <button class="btn-success" onclick="crearCurso()">+ Crear Curso</button>
+                <button class="btn-primary" onclick="listarCursos()">↺ Listar</button>
+                <div class="response-box" id="cursosResponse">// Respuestas aquí...</div>
+            </div>
+        </div>
+
+        <!-- PIZARRA -->
+        <div class="card">
+            <div class="card-header">
+                <h2>🖊️ Pizarra Colaborativa</h2>
+                <span class="badge badge-ws">WebSocket</span>
+            </div>
+            <div class="card-body">
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <div><label>Curso ID</label><input id="pizarraCursoId" type="number" value="1" style="width:80px"/></div>
+                    <div style="margin-top:24px;">
+                        <button class="btn-success" onclick="conectarPizarra()" style="margin:0">Conectar WS</button>
+                        <button class="btn-danger" onclick="limpiarPizarra()" style="margin-left:4px">Limpiar</button>
+                    </div>
+                </div>
+                <canvas id="pizarraCanvas"></canvas>
+                <div class="canvas-controls">
+                    <button class="color-btn active" style="background:#1a1a1a" onclick="setColor('#1a1a1a',this)"></button>
+                    <button class="color-btn" style="background:#dc2626" onclick="setColor('#dc2626',this)"></button>
+                    <button class="color-btn" style="background:#2563eb" onclick="setColor('#2563eb',this)"></button>
+                    <button class="color-btn" style="background:#16a34a" onclick="setColor('#16a34a',this)"></button>
+                    <input type="range" id="grosor" min="1" max="10" value="3" style="width:80px;margin-top:0"/>
+                </div>
+                <div class="log-box" id="wsLog"><div class="log-entry info">⏳ Conecta un curso</div></div>
+            </div>
+        </div>
+
+        <!-- EVENTOS -->
+        <div class="card">
+            <div class="card-header">
+                <h2>⚡ Servicio de Eventos</h2>
+                <span class="badge badge-redis">Redis Pub/Sub</span>
+            </div>
+            <div class="card-body">
+                <div class="grid-2">
+                    <div>
+                        <label>Tipo de evento</label>
+                        <select id="eventoTipo">
+                            <option>CLASE_INICIADA</option>
+                            <option>CUESTIONARIO_INICIADO</option>
+                            <option>MATERIAL_SINCRONIZADO</option>
+                        </select>
+                        <label>Curso ID</label>
+                        <input id="eventoCursoId" type="number" value="1" />
+                    </div>
+                    <div>
+                        <label>Zona horaria</label>
+                        <select id="eventoZona">
+                            <option>America/Mexico_City</option>
+                            <option>America/New_York</option>
+                            <option>Europe/Madrid</option>
+                        </select>
+                        <label>Descripción</label>
+                        <input id="eventoDesc" value="Evento de prueba" />
+                    </div>
+                </div>
+                <button class="btn-danger" onclick="publicarEvento()">📢 Publicar en Redis</button>
+                <button class="btn-purple" onclick="iniciarCuestionario()">📝 Cuestionario</button>
+                <div class="events-feed" id="eventosFeed"><div class="event-item">// Eventos aquí...</div></div>
+            </div>
+        </div>
+
+        <!-- LOG -->
+        <div class="card">
+            <div class="card-header">
+                <h2>🔍 Log de Comunicaciones</h2>
+            </div>
+            <div class="card-body">
+                <div class="log-box" id="mainLog" style="height:320px">
+                    <div class="log-entry info">🚀 AulaGlobal iniciado</div>
+                </div>
+                <button class="btn-danger" onclick="limpiarLog()" style="float:right">Limpiar</button>
+            </div>
+        </div>
+
+        <!-- FOROS — RabbitMQ -->
+        <div class="card" style="grid-column: 1 / -1;">
+            <div class="card-header">
+                <h2>💬 Foros Asíncronos</h2>
+                <span class="badge" style="background:#f59e0b;color:white;">RabbitMQ</span>
+                <span class="badge badge-sql" style="background:#7c3aed;color:white;">PostgreSQL</span>
+                <span style="font-size:0.75rem;color:#64748b;margin-left:8px;">
+                    Cola: foros.mensajes — Entrega garantizada aunque el servidor esté caído
+                </span>
+            </div>
+            <div class="card-body">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                    <div>
+                        <label>Curso ID</label>
+                        <input id="foroCursoId" type="number" value="1" style="width:100px"/>
+                        <label>Tu nombre</label>
+                        <input id="foroUsuario" type="text" value="estudiante1"/>
+                        <label>Mensaje</label>
+                        <textarea id="foroContenido" rows="3"
+                            style="width:100%;padding:8px;border-radius:6px;border:1px solid #475569;
+                                   background:#0f172a;color:#e2e8f0;font-size:0.85rem;margin-top:6px;resize:none;"
+                            placeholder="Escribe tu pregunta o comentario...">¿Alguien puede explicar el teorema CAP?</textarea>
+                        <button onclick="publicarMensajeForo()"
+                            style="background:#f59e0b;color:white;padding:8px 16px;border:none;
+                                   border-radius:6px;cursor:pointer;font-weight:600;margin-top:10px;">
+                            📤 Publicar en RabbitMQ
+                        </button>
+                        <button class="btn-primary" onclick="cargarMensajesForo()">↺ Ver mensajes</button>
+                        <div id="foroRespuesta" style="background:#020617;border-radius:6px;
+                            padding:10px;font-family:monospace;font-size:0.75rem;color:#86efac;
+                            margin-top:8px;white-space:pre-wrap;max-height:80px;overflow-y:auto;">
+                            // Respuesta de RabbitMQ aquí...
+                        </div>
+                    </div>
+                    <div>
+                        <label style="margin-top:0;">Mensajes del foro (desde PostgreSQL)</label>
+                        <div id="foroMensajes" style="background:#020617;border-radius:6px;
+                            padding:10px;height:200px;overflow-y:auto;margin-top:6px;">
+                            <div style="color:#475569;font-size:0.8rem;">
+                                // Presiona "Ver mensajes" para cargar el foro...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  CONFIGURACIÓN
+// ══════════════════════════════════════════════════════════════
+const API_GW = 'http://localhost:8080/api';
+const AUTH_URL = 'http://localhost:8080/auth';
+const WS_URL = 'http://localhost:8082/ws-pizarra';
+
+let accessToken = null;
+let usuarioActual = null;
+let stompClient = null;
+let wsConectado = false;
+let dibujando = false;
+let ultimoX = 0, ultimoY = 0;
+let colorActual = '#1a1a1a';
+
+// ══════════════════════════════════════════════════════════════
+//  SSO — LOGIN / LOGOUT
+// ══════════════════════════════════════════════════════════════
+
+async function iniciarSesion() {
+    const username = document.getElementById('loginUser').value;
+    const password = document.getElementById('loginPass').value;
+
+    document.getElementById('loginError').style.display = 'none';
+    document.getElementById('loginLoading').style.display = 'block';
+
+    try {
+        // POST al gateway → gateway reenvía a Keycloak → recibimos JWT
+        const r = await fetch(`${AUTH_URL}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+
+        const data = await r.json();
+
+        if (!r.ok) throw new Error(data.error || 'Error de autenticación');
+
+        // Guardar el token JWT
+        accessToken = data.access_token;
+        usuarioActual = username;
+
+        // Mostrar la app
+        document.getElementById('loginScreen').style.display = 'none';
+        document.getElementById('appScreen').style.display = 'block';
+
+        // Mostrar info del usuario
+        document.getElementById('userAvatar').textContent = username[0].toUpperCase();
+        document.getElementById('userNameDisplay').textContent = username;
+        document.getElementById('tokenPreview').textContent = accessToken.substring(0, 80) + '...';
+
+        log(`✅ SSO Login exitoso — usuario: ${username}`, 'sso');
+        log(`🔑 Token JWT obtenido de Keycloak (expira en ${data.expires_in}s)`, 'sso');
+
+        verificarServicios();
+
+    } catch (e) {
+        document.getElementById('loginError').textContent = '❌ ' + e.message;
+        document.getElementById('loginError').style.display = 'block';
+    } finally {
+        document.getElementById('loginLoading').style.display = 'none';
+    }
+}
+
+function cerrarSesion() {
+    accessToken = null;
+    usuarioActual = null;
+    document.getElementById('appScreen').style.display = 'none';
+    document.getElementById('loginScreen').style.display = 'flex';
+    log('Sesión cerrada', 'sso');
+}
+
+// Todas las peticiones al API incluyen el token JWT en el header
+function authHeaders() {
+    return {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${accessToken}`
+    };
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LOGGING
+// ══════════════════════════════════════════════════════════════
+function log(msg, tipo = 'info') {
+    const box = document.getElementById('mainLog');
+    const d = document.createElement('div');
+    d.className = `log-entry ${tipo}`;
+    d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+}
+function wsLog(msg, tipo = 'ws') {
+    const box = document.getElementById('wsLog');
+    const d = document.createElement('div');
+    d.className = `log-entry ${tipo}`;
+    d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+}
+function addEvento(msg) {
+    const feed = document.getElementById('eventosFeed');
+    const d = document.createElement('div');
+    d.className = 'event-item';
+    d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    feed.prepend(d);
+}
+function limpiarLog() { document.getElementById('mainLog').innerHTML = ''; }
+
+// ══════════════════════════════════════════════════════════════
+//  VERIFICAR SERVICIOS
+// ══════════════════════════════════════════════════════════════
+async function verificarServicios() {
+    try {
+        const r = await fetch(`${API_GW}/health`, { headers: authHeaders() });
+        if (r.ok) { setDot('Gateway', true); log('✅ API Gateway activo + SSO validado', 'sso'); }
+    } catch { setDot('Gateway', false); }
+
+    try {
+        const r = await fetch(`${API_GW}/cursos`, { headers: authHeaders() });
+        if (r.ok) { setDot('Cursos', true); log('✅ Servicio Cursos activo', 'http'); }
+    } catch { setDot('Cursos', false); }
+
+    try {
+        const r = await fetch('http://localhost:8082/pizarra/health');
+        if (r.ok) { setDot('Pizarra', true); }
+    } catch { setDot('Pizarra', false); }
+
+    try {
+        const r = await fetch(`${API_GW}/eventos/recientes`, { headers: authHeaders() });
+        if (r.ok) { setDot('Eventos', true); log('✅ Servicio Eventos activo (Redis)', 'redis'); }
+    } catch { setDot('Eventos', false); }
+}
+
+function setDot(name, on) {
+    const el = document.getElementById('dot' + name);
+    if (el) el.className = 'dot' + (on ? ' on' : '');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  CURSOS — HTTP/REST con token JWT
+// ══════════════════════════════════════════════════════════════
+async function crearCurso() {
+    const body = {
+        titulo: document.getElementById('cursoTitulo').value,
+        instructor: document.getElementById('cursoInstructor').value,
+        zonaHoraria: document.getElementById('cursoZona').value,
+        descripcion: document.getElementById('cursoDesc').value
+    };
+    log(`→ POST /api/cursos [JWT: ${usuarioActual}] → Gateway → Cursos → PostgreSQL`, 'http');
+    try {
+        const r = await fetch(`${API_GW}/cursos`, {
+            method: 'POST', headers: authHeaders(), body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        log(`← 201 Created ID=${data.id}`, 'http');
+        document.getElementById('cursosResponse').textContent = JSON.stringify(data, null, 2);
+    } catch (e) { log('❌ ' + e.message, 'error'); }
+}
+
+async function listarCursos() {
+    log(`→ GET /api/cursos [JWT: ${usuarioActual}] → Gateway → Cursos → PostgreSQL`, 'http');
+    try {
+        const r = await fetch(`${API_GW}/cursos`, { headers: authHeaders() });
+        const data = await r.json();
+        log(`← 200 OK | ${data.length} cursos`, 'http');
+        document.getElementById('cursosResponse').textContent = JSON.stringify(data, null, 2);
+    } catch (e) { log('❌ ' + e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PIZARRA — WebSocket
+// ══════════════════════════════════════════════════════════════
+function conectarPizarra() {
+    const cursoId = document.getElementById('pizarraCursoId').value;
+
+    wsLog(`Conectando WebSocket a ${WS_URL}...`, 'info');
+    log(`→ Conectando WebSocket STOMP a ws://localhost:8082/ws-pizarra`, 'ws');
+
+    const sock = new SockJS(WS_URL);
+    stompClient = Stomp.over(sock);
+    stompClient.debug = null;
+
+    stompClient.connect({}, frame => {
+        wsConectado = true;
+        setDot('WS', true);
+        wsLog(`✅ WebSocket conectado como ${usuarioActual}`, 'ws');
+        log(`← WebSocket STOMP conectado al Servicio de Pizarra`, 'ws');
+
+        stompClient.subscribe(`/topic/pizarra/${cursoId}`, msg => {
+            const trazo = JSON.parse(msg.body);
+            if (trazo.accion === 'LIMPIAR') {
+                const canvas = document.getElementById('pizarraCanvas');
+                canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            } else {
+                dibujarTrazo(trazo);
+            }
+        });
+
+        wsLog(`📡 Suscrito a /topic/pizarra/${cursoId}`, 'ws');
+        log(`📡 Suscrito a canal WebSocket /topic/pizarra/${cursoId}`, 'ws');
+
+        cargarHistorialPizarra();
+
+    }, err => {
+        wsLog('❌ Error WebSocket: ' + err, 'error');
+        log('❌ Error WebSocket: ' + err, 'error');
+        setDot('WS', false);
+    });
+}
+
+async function cargarHistorialPizarra() {
+    const cursoId = document.getElementById('pizarraCursoId').value;
+    try {
+        wsLog(`📂 Cargando historial curso ${cursoId}...`, 'info');
+        const r = await fetch(`http://localhost:8082/pizarra/${cursoId}/historial`);
+        const trazos = await r.json();
+        wsLog(`📂 ${trazos.length} trazos encontrados`, 'info');
+
+        setTimeout(() => {
+            trazos.forEach(t => {
+                console.log('Dibujando trazo:', t); // para depurar
+                dibujarTrazo(t);
+            });
+            wsLog(`✅ Historial dibujado`, 'ws');
+        }, 500);
+
+    } catch (e) {
+        wsLog('❌ Error historial: ' + e.message, 'error');
+    }
+}
+
+function enviarTrazo(x1, y1, x2, y2) {
+    if (!wsConectado || !stompClient) return;
+    const cursoId = document.getElementById('pizarraCursoId').value;
+    stompClient.send(`/app/pizarra/${cursoId}`, {}, JSON.stringify({
+        cursoId: parseInt(cursoId), usuarioId: 1,
+        x1, y1, x2, y2, color: colorActual,
+        grosor: parseInt(document.getElementById('grosor').value),
+        accion: 'DIBUJAR'
+    }));
+}
+
+function limpiarPizarra() {
+    const canvas = document.getElementById('pizarraCanvas');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    if (wsConectado) {
+        const cursoId = document.getElementById('pizarraCursoId').value;
+        stompClient.send(`/app/pizarra/${cursoId}`, {}, JSON.stringify({ accion: 'LIMPIAR' }));
+    }
+}
+
+function dibujarTrazo(t) {
+   if (t.x1 === undefined || t.x2 === undefined) return;
+    const canvas = document.getElementById('pizarraCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = t.color || '#1a1a1a';
+    ctx.lineWidth   = t.grosor || 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(t.x1, t.y1);
+    ctx.lineTo(t.x2, t.y2);
+    ctx.stroke();
+}
+
+function setColor(c, btn) {
+    colorActual = c;
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+(function setupCanvas() {
+    const canvas = document.getElementById('pizarraCanvas');
+    canvas.width = 600; canvas.height = 200;
+    canvas.addEventListener('mousedown', e => {
+        dibujando = true;
+        const r = canvas.getBoundingClientRect();
+        ultimoX = (e.clientX - r.left) * (canvas.width / r.width);
+        ultimoY = (e.clientY - r.top) * (canvas.height / r.height);
+    });
+    canvas.addEventListener('mousemove', e => {
+        if (!dibujando) return;
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) * (canvas.width / r.width);
+        const y = (e.clientY - r.top) * (canvas.height / r.height);
+        const ctx = canvas.getContext('2d');
+        ctx.strokeStyle = colorActual;
+        ctx.lineWidth = parseInt(document.getElementById('grosor').value);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ultimoX, ultimoY); ctx.lineTo(x, y); ctx.stroke();
+        enviarTrazo(ultimoX, ultimoY, x, y);
+        ultimoX = x; ultimoY = y;
+    });
+    canvas.addEventListener('mouseup', () => { dibujando = false; });
+    canvas.addEventListener('mouseleave', () => { dibujando = false; });
+})();
+
+// ══════════════════════════════════════════════════════════════
+//  EVENTOS — Redis Pub/Sub con token JWT
+// ══════════════════════════════════════════════════════════════
+async function publicarEvento() {
+    const body = {
+        tipo: document.getElementById('eventoTipo').value,
+        cursoId: parseInt(document.getElementById('eventoCursoId').value),
+        descripcion: document.getElementById('eventoDesc').value,
+        zonaHoraria: document.getElementById('eventoZona').value
+    };
+    log(`→ POST /api/eventos/publicar [JWT: ${usuarioActual}] → Redis PUBLISH`, 'redis');
+    try {
+        const r = await fetch(`${API_GW}/eventos/publicar`, {
+            method: 'POST', headers: authHeaders(), body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        log(`← Publicado en Redis canal: ${data.canal}`, 'redis');
+        addEvento(`📢 ${body.tipo} | Curso ${body.cursoId}`);
+    } catch (e) { log('❌ ' + e.message, 'error'); }
+}
+
+async function iniciarCuestionario() {
+    const body = {
+        cursoId: parseInt(document.getElementById('eventoCursoId').value),
+        descripcion: '¿Qué es un sistema distribuido?',
+        zonaHoraria: document.getElementById('eventoZona').value
+    };
+    log(`→ POST /eventos/cuestionario/iniciar [JWT: ${usuarioActual}] → Redis Pub/Sub`, 'redis');
+    try {
+        const r = await fetch('http://localhost:8083/eventos/cuestionario/iniciar', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        log(`← Cuestionario iniciado | canal: ${data.canal}`, 'redis');
+        addEvento(`📝 CUESTIONARIO_INICIADO | Curso ${body.cursoId}`);
+    } catch (e) { log('❌ ' + e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  FOROS — RabbitMQ
+// ══════════════════════════════════════════════════════════════
+async function publicarMensajeForo() {
+    const cursoId   = document.getElementById('foroCursoId').value;
+    const usuario   = document.getElementById('foroUsuario').value;
+    const contenido = document.getElementById('foroContenido').value;
+    if (!contenido.trim()) { alert('Escribe un mensaje primero'); return; }
+    const body = { cursoId: parseInt(cursoId), usuarioId: 1, usuario, contenido };
+    log(`→ POST /api/foros/${cursoId}/mensaje [RabbitMQ — asíncrono]`, 'redis');
+    try {
+        const r = await fetch(`${API_GW}/foros/${cursoId}/mensaje`, {
+            method: 'POST', headers: authHeaders(), body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        log(`← 202 Accepted | Mensaje encolado en RabbitMQ: ${data.cola}`, 'redis');
+        document.getElementById('foroRespuesta').textContent = JSON.stringify(data, null, 2);
+        setTimeout(() => cargarMensajesForo(), 800);
+    } catch (e) { log('❌ Error foro: ' + e.message, 'error'); }
+}
+
+async function cargarMensajesForo() {
+    const cursoId = document.getElementById('foroCursoId').value;
+    log(`→ GET /api/foros/${cursoId}/mensajes [PostgreSQL]`, 'http');
+    try {
+        const r = await fetch(`${API_GW}/foros/${cursoId}/mensajes`, { headers: authHeaders() });
+        const mensajes = await r.json();
+        log(`← ${mensajes.length} mensajes del foro`, 'http');
+        const container = document.getElementById('foroMensajes');
+        if (mensajes.length === 0) {
+            container.innerHTML = '<div style="color:#475569;font-size:0.8rem;">No hay mensajes aún</div>';
+            return;
+        }
+        container.innerHTML = mensajes.map(m => `
+            <div style="border-bottom:1px solid #1e293b;padding:8px 0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="color:#818cf8;font-weight:600;font-size:0.82rem;">👤 ${m.usuario}</span>
+                    <span style="color:#475569;font-size:0.72rem;">${new Date(m.timestamp).toLocaleString()}</span>
+                </div>
+                <div style="color:#e2e8f0;font-size:0.83rem;margin-top:4px;">${m.contenido}</div>
+                <div style="color:#22c55e;font-size:0.7rem;margin-top:2px;">✅ RabbitMQ → PostgreSQL</div>
+            </div>
+        `).join('');
+    } catch (e) { log('❌ Error foro: ' + e.message, 'error'); }
+}
+
+// Permite hacer login con Enter
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('loginPass').addEventListener('keypress', e => {
+        if (e.key === 'Enter') iniciarSesion();
+    });
+});
+</script>
+</body>
+</html>
